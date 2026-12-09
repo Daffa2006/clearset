@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\SendLoginLink;
 use App\Concerns\ProfileValidationRules;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Flux\Flux;
@@ -32,9 +33,7 @@ new #[Title('Profile settings')] class extends Component {
     {
         $user = Auth::user();
 
-        if (config('fortify.lowercase_usernames')) {
-            $this->email = Str::lower($this->email);
-        }
+        $this->email = Str::lower($this->email);
 
         $validated = $this->validate($this->profileRules($user->id));
 
@@ -50,9 +49,9 @@ new #[Title('Profile settings')] class extends Component {
     }
 
     /**
-     * Send an email verification notification to the current user.
+     * Email a login link to the current user; opening it verifies their email.
      */
-    public function resendVerificationNotification(): void
+    public function resendVerificationNotification(SendLoginLink $sendLoginLink): void
     {
         $user = Auth::user();
 
@@ -62,7 +61,11 @@ new #[Title('Profile settings')] class extends Component {
             return;
         }
 
-        $user->sendEmailVerificationNotification();
+        if (! $sendLoginLink->handle($user->email)) {
+            $this->addError('email', __('We could not send the verification link. Please try again later.'));
+
+            return;
+        }
 
         Session::flash('status', 'verification-link-sent');
     }

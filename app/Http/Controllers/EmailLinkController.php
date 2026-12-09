@@ -2,49 +2,63 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\SendLoginLink;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
 
 class EmailLinkController extends Controller
 {
-    public function showForm()
+    /**
+     * Show the "send me a login link" form.
+     */
+    public function showForm(): View
     {
         return view('auth.email-link');
     }
 
-    public function sendLink(Request $request)
+    /**
+     * Email a login link to the given address.
+     */
+    public function sendLink(Request $request, SendLoginLink $sendLoginLink): RedirectResponse
     {
-        $request->validate(['email' => 'required|email']);
+        $validated = $request->validate(['email' => ['required', 'email', 'max:255']]);
 
-        $url = URL::signedRoute('auth.verify', ['email' => $request->email], now()->addMinutes(15));
-
-        try {
-            Mail::raw("Click to log in: {$url}", function ($m) use ($request) {
-                $m->to($request->email)->subject('Your login link');
-            });
-        } catch (\Throwable $e) {
-            // ignore mail failures in local dev
+        if (! $sendLoginLink->handle($validated['email'])) {
+            return back()
+                ->withInput()
+                ->withErrors(['email' => __('We could not send the login link. Please try again later.')]);
         }
 
-        return back()->with('status', 'Link sent to your email.');
+        return back()->with('status', __('Link sent to your email.'));
     }
 
-    public function verify(Request $request)
+    /**
+     * Log the user in from a signed login link, creating the account on first login.
+     */
+    public function verify(Request $request): RedirectResponse
     {
         if (! $request->hasValidSignature()) {
             abort(403);
         }
 
+        $email = Str::lower((string) $request->query('email'));
+
         $user = User::firstOrCreate(
-            ['email' => $request->email],
-            ['name' => explode('@', $request->email)[0], 'password' => bcrypt(str()->random(32)), 'email_verified_at' => now()]
+            ['email' => $email],
+            ['name' => Str::before($email, '@'), 'password' => Str::random(32)],
         );
 
-        Auth::login($user);
+        if (! $user->hasVerifiedEmail()) {
+            $user->markEmailAsVerified();
+        }
 
-        return redirect()->intended('/dashboard');
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return redirect()->intended(route('dashboard', absolute: false));
     }
 }

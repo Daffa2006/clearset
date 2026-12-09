@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
 
 test('profile page is displayed', function () {
@@ -43,12 +44,10 @@ test('email is stored in lowercase so the user can still log in', function () {
 
     $this->post(route('logout'));
 
-    $this->post(route('login.store'), [
-        'email' => 'Test@Example.com',
-        'password' => 'password',
-    ]);
+    $this->get(URL::temporarySignedRoute('auth.verify', now()->addMinutes(15), ['email' => 'Test@Example.com']));
 
     $this->assertAuthenticatedAs($user);
+    expect(User::count())->toBe(1);
 });
 
 test('email must be unique regardless of case', function () {
