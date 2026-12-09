@@ -15,9 +15,7 @@ test('security settings page can be rendered', function () {
     $response->assertOk();
 });
 
-test('security settings page renders without two factor when feature is disabled', function () {
-    config(['fortify.features' => []]);
-
+test('security settings page renders without two factor', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
